@@ -1,5 +1,6 @@
 """Data loading, patient-aware stratified splitting, transforms, and DataLoader construction."""
 
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -268,3 +269,72 @@ def get_dataloaders(
     )
 
     return train_loader, val_loader, test_loader, class_weights
+
+
+def _md5_file(path: str | Path, chunk_size: int = 8192) -> str:
+    """Compute the MD5 hex digest of a file."""
+    hasher = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(chunk_size), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def find_duplicates(df: pd.DataFrame) -> pd.DataFrame:
+    """Identify groups of byte-identical files using MD5 hashes.
+
+    Args:
+        df: Metadata DataFrame containing ``path``, ``label``, and ``original_split``.
+
+    Returns:
+        DataFrame of duplicate groups with columns
+        ``[md5, count, paths, splits, labels, crosses_splits, crosses_train_test]``.
+    """
+    hashes = [_md5_file(p) for p in df["path"]]
+    hashed_df = df.copy()
+    hashed_df["md5"] = hashes
+
+    split_col = "original_split" if "original_split" in hashed_df.columns else "split"
+    groups: list[dict[str, Any]] = []
+
+    for md5_hash, grp in hashed_df.groupby("md5"):
+        if len(grp) < 2:
+            continue
+        unique_splits = sorted(grp[split_col].unique().tolist())
+        unique_labels = sorted(grp["label"].unique().tolist())
+        crosses_splits = len(unique_splits) > 1
+        crosses_train_test = ("test" in unique_splits) and bool(
+            {"train", "val"} & set(unique_splits)
+        )
+        groups.append(
+            {
+                "md5": md5_hash,
+                "count": len(grp),
+                "paths": grp["path"].tolist(),
+                "splits": unique_splits,
+                "labels": unique_labels,
+                "crosses_splits": crosses_splits,
+                "crosses_train_test": crosses_train_test,
+            }
+        )
+
+    columns = ["md5", "count", "paths", "splits", "labels", "crosses_splits", "crosses_train_test"]
+    if not groups:
+        return pd.DataFrame(columns=columns)
+    return pd.DataFrame(groups, columns=columns).sort_values("count", ascending=False).reset_index(drop=True)
+
+
+def flag_test_overlap(train_val_df: pd.DataFrame, test_df: pd.DataFrame) -> pd.DataFrame:
+    """Flag test images whose ``patient_id`` also appears in ``train_val_df``.
+
+    Args:
+        train_val_df: Combined train and validation DataFrame.
+        test_df: Test DataFrame.
+
+    Returns:
+        Copy of ``test_df`` with a boolean ``patient_in_trainval`` column added.
+    """
+    trainval_patients = set(train_val_df["patient_id"])
+    flagged = test_df.copy()
+    flagged["patient_in_trainval"] = flagged["patient_id"].isin(trainval_patients)
+    return flagged
