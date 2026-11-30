@@ -1,0 +1,1 @@
+run_id,approach,model,description,changed_param,num_conv_layers,filters,dense_units,dropout,batch_norm,optimizer,lr,batch_size,epochs,augmentation,frozen_layers,params_total,params_trainable,train_time_s,val_loss,val_acc,val_recall,val_f1,val_auc,notes

@@ -1,0 +1,11 @@
+# Shared experiment configuration
+seed: 42
+image_size: 224
+val_split: 0.2
+batch_size: 32
+num_workers: 2
+data_dir: data/chest_xray
+num_classes: 2
+class_names:
+  - NORMAL
+  - PNEUMONIA
