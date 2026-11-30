@@ -149,28 +149,45 @@ class ChestXrayDataset(Dataset):
 
 
 def get_transforms(
-    train: bool,
+    train: bool = False,
     image_size: int = 224,
     normalization: str = "imagenet",
+    augmentation: str | None = None,
 ) -> transforms.Compose:
     """Build torchvision transform pipeline for training or evaluation.
 
     Args:
-        train: If True, apply light data augmentation (no vertical flip).
+        train: Used when ``augmentation`` is None (``True`` -> ``"light"``, ``False`` -> ``"none"``).
         image_size: Target square image dimension.
         normalization: One of ``"imagenet"``, ``"xrv"``, or ``"none"``.
+        augmentation: Augmentation preset: ``"none"``, ``"light"``, or ``"strong"``.
 
     Returns:
         Composed torchvision transform pipeline.
     """
+    aug_mode = ("light" if train else "none") if augmentation is None else str(augmentation).lower()
     ops: list[Any] = [transforms.Resize((image_size, image_size))]
 
-    if train:
+    if aug_mode == "none":
+        pass
+    elif aug_mode == "light":
         ops.extend(
             [
                 transforms.RandomRotation(degrees=10),
                 transforms.ColorJitter(brightness=0.1, contrast=0.1),
             ]
+        )
+    elif aug_mode == "strong":
+        ops.extend(
+            [
+                transforms.RandomRotation(degrees=15),
+                transforms.RandomAffine(degrees=0, translate=(0.08, 0.08), scale=(0.9, 1.1)),
+                transforms.ColorJitter(brightness=0.2, contrast=0.2),
+            ]
+        )
+    else:
+        raise ValueError(
+            f"Unsupported augmentation '{aug_mode}'. Expected 'none', 'light', or 'strong'."
         )
 
     ops.append(transforms.ToTensor())

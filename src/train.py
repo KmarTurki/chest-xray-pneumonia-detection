@@ -46,7 +46,7 @@ def _build_optimizer(model: nn.Module, config: dict[str, Any]) -> torch.optim.Op
     if opt_name == "adamw":
         return torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
     if opt_name == "sgd":
-        momentum = float(config.get("momentum", 0.9))
+        momentum = float(config.get("momentum", 0.0))
         return torch.optim.SGD(params, lr=lr, momentum=momentum, weight_decay=weight_decay)
 
     raise ValueError(f"Unsupported optimizer '{opt_name}'. Expected 'adam', 'adamw', or 'sgd'.")
@@ -162,8 +162,9 @@ def train_model(
     """
     model.to(device)
     epochs = int(config.get("epochs", 15))
+    early_stopping = bool(config.get("early_stopping", True))
     patience = config.get("patience", 5)
-    patience = int(patience) if patience is not None else None
+    patience = int(patience) if (early_stopping and patience is not None) else None
 
     optimizer = _build_optimizer(model, config)
     scheduler, sched_mode = _build_scheduler(optimizer, config, epochs)
@@ -268,7 +269,8 @@ def train_model(
     history["best_epoch"] = best_epoch
     history["best_val_loss"] = float(best_val_loss)
 
-    model.load_state_dict(best_state)
+    if early_stopping:
+        model.load_state_dict(best_state)
     return model, history
 
 
@@ -308,8 +310,10 @@ def run_and_log(
         **meta,
         "optimizer": meta.get("optimizer", config.get("optimizer", "adam")),
         "lr": meta.get("lr", config.get("lr", 1e-3)),
+        "momentum": meta.get("momentum", config.get("momentum", 0.0)),
         "batch_size": meta.get("batch_size", config.get("batch_size", 32)),
         "epochs": len(history["train_loss"]),
+        "early_stopping": meta.get("early_stopping", config.get("early_stopping", True)),
         "params_total": params_total,
         "params_trainable": params_trainable,
         "train_time_s": history["train_time_s"],
